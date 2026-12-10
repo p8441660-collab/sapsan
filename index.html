@@ -45,7 +45,6 @@
       font-size: 14px;
       font-weight: 600;
       cursor: pointer;
-      transition: background 0.15s;
     }
     button:hover { background: #1d4ed8; }
     button.secondary { background: #334155; }
@@ -57,17 +56,11 @@
       overflow: hidden;
       background: #38bdf8;
     }
-    canvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-    }
+    canvas { display: block; width: 100%; height: 100%; }
     #speed-blur {
       position: absolute;
       inset: 0;
       pointer-events: none;
-      box-shadow: inset 0 0 0px rgba(255, 255, 255, 0);
-      transition: box-shadow 0.1s;
     }
     #message-banner {
       position: absolute;
@@ -103,10 +96,9 @@
       font-size: 38px;
       font-weight: 800;
       color: #38bdf8;
-      font-variant-numeric: tabular-nums;
       line-height: 1.1;
     }
-    .speed-unit { font-size: 12px; color: #94a3b8; text-transform: uppercase; letter-spacing: 1px; }
+    .speed-unit { font-size: 12px; color: #94a3b8; text-transform: uppercase; }
     .control-group {
       display: flex;
       flex-direction: column;
@@ -116,32 +108,18 @@
       border-radius: 8px;
       border: 1px solid #334155;
     }
-    .control-header {
-      display: flex;
-      justify-content: space-between;
-      font-size: 13px;
-      font-weight: 600;
-    }
-    input[type="range"] {
-      width: 100%;
-      cursor: pointer;
-      accent-color: #38bdf8;
-      height: 8px;
-    }
+    .control-header { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; }
+    input[type="range"] { width: 100%; cursor: pointer; accent-color: #38bdf8; height: 8px; }
     input[type="range"].brake { accent-color: #f43f5e; }
     .actions { display: flex; flex-direction: column; gap: 8px; }
-    @media (max-width: 850px) {
-      #dashboard { grid-template-columns: 1fr 1fr; padding: 10px; gap: 10px; }
-    }
   </style>
 </head>
 <body>
-
   <div id="top-bar">
     <div class="badge-group">
       <div class="badge">Режим: <span id="mode-label">Обычный маршрут</span></div>
       <div class="badge" id="limit-badge">Ограничение: <span id="limit-val">250 км/ч</span></div>
-      <div class="badge" id="next-limit-badge">Далее: <span id="next-limit-info">—</span></div>
+      <div class="badge">Далее: <span id="next-limit-info">—</span></div>
       <div class="badge">Станция: <span id="station-dist">6000 м</span></div>
     </div>
     <div class="badge-group">
@@ -161,161 +139,151 @@
       <div class="speed-val" id="speed-display">0</div>
       <div class="speed-unit">км/ч (макс. 700)</div>
     </div>
-
     <div class="control-group">
-      <div class="control-header">
-        <span>ТЯГА (W / ↑)</span>
-        <span id="throttle-val" style="color:#38bdf8">0%</span>
-      </div>
+      <div class="control-header"><span>ТЯГА (W / ↑)</span><span id="throttle-val" style="color:#38bdf8">0%</span></div>
       <input type="range" id="throttle-slider" min="0" max="100" value="0">
     </div>
-
     <div class="control-group">
-      <div class="control-header">
-        <span>ТОРМОЗ (S / ↓)</span>
-        <span id="brake-val" style="color:#f43f5e">0%</span>
-      </div>
+      <div class="control-header"><span>ТОРМОЗ (S / ↓)</span><span id="brake-val" style="color:#f43f5e">0%</span></div>
       <input type="range" id="brake-slider" class="brake" min="0" max="100" value="0">
     </div>
-
     <div class="actions">
       <button id="btn-horn" class="secondary">Гудок (Пробел)</button>
       <button id="btn-reset" class="secondary">Сброс поездки</button>
     </div>
   </div>
 
-<script>
-  const canvas = document.getElementById('gameCanvas');
-  const ctx = canvas.getContext('2d');
-  const blurOverlay = document.getElementById('speed-blur');
-  const msgBanner = document.getElementById('message-banner');
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const blurOverlay = document.getElementById('speed-blur');
+    const msgBanner = document.getElementById('message-banner');
+    const throttleSlider = document.getElementById('throttle-slider');
+    const brakeSlider = document.getElementById('brake-slider');
+    const throttleVal = document.getElementById('throttle-val');
+    const brakeVal = document.getElementById('brake-val');
+    const speedDisplay = document.getElementById('speed-display');
+    const limitVal = document.getElementById('limit-val');
+    const nextLimitInfo = document.getElementById('next-limit-info');
+    const stationDistEl = document.getElementById('station-dist');
+    const modeLabel = document.getElementById('mode-label');
+    const btnCamera = document.getElementById('btn-camera');
+    const btnMode = document.getElementById('btn-mode');
 
-  const throttleSlider = document.getElementById('throttle-slider');
-  const brakeSlider = document.getElementById('brake-slider');
-  const throttleVal = document.getElementById('throttle-val');
-  const brakeVal = document.getElementById('brake-val');
-  const speedDisplay = document.getElementById('speed-display');
-  const limitVal = document.getElementById('limit-val');
-  const nextLimitInfo = document.getElementById('next-limit-info');
-  const stationDistEl = document.getElementById('station-dist');
-  const modeLabel = document.getElementById('mode-label');
-  const btnCamera = document.getElementById('btn-camera');
-  const btnMode = document.getElementById('btn-mode');
+    const state = {
+      speed: 0,
+      distance: 0,
+      throttle: 0,
+      brake: 0,
+      camera: 'cab',
+      testTrack: false,
+      stationInterval: 6000,
+      nextStation: 6000,
+      oncomingTrains: [],
+      passengers: []
+    };
 
-  const state = {
-    speed: 0,
-    distance: 0,
-    throttle: 0,
-    brake: 0,
-    camera: 'cab',
-    testTrack: false,
-    stationInterval: 6000,
-    nextStation: 6000,
-    oncomingTrains: [],
-    passengers: []
-  };
+    const speedZones = [
+      { start: 0, end: 1500, limit: 250 },
+      { start: 1500, end: 3200, limit: 450 },
+      { start: 3200, end: 4800, limit: 700 },
+      { start: 4800, end: 6000, limit: 160 }
+    ];
 
-  const speedZones = [
-    { start: 0, end: 1500, limit: 250 },
-    { start: 1500, end: 3200, limit: 450 },
-    { start: 3200, end: 4800, limit: 700 },
-    { start: 4800, end: 6000, limit: 160 }
-  ];
+    function resize() {
+      canvas.width = canvas.parentElement.clientWidth || window.innerWidth;
+      canvas.height = canvas.parentElement.clientHeight || (window.innerHeight - 160);
+    }
+    window.addEventListener('resize', resize);
+    resize();
 
-  function resize() {
-    canvas.width = canvas.parentElement.clientWidth || window.innerWidth;
-    canvas.height = canvas.parentElement.clientHeight || (window.innerHeight - 160);
-  }
-  window.addEventListener('resize', resize);
-  resize();
-
-  function generatePassengers() {
-    state.passengers = [];
-    const colors = ['#ef4444', '#eab308', '#22c55e', '#3b82f6', '#a855f7', '#ec4899'];
-    for (let i = -180; i <= 180; i += 28) {
-      if (Math.random() > 0.25) {
-        state.passengers.push({
-          offset: i + (Math.random() * 10 - 5),
-          color: colors[Math.floor(Math.random() * colors.length)],
-          height: 26 + Math.random() * 6
-        });
+    function generatePassengers() {
+      state.passengers = [];
+      const colors = ['#ef4444', '#eab308', '#22c55e', '#3b82f6', '#a855f7', '#ec4899'];
+      for (let i = -180; i <= 180; i += 28) {
+        if (Math.random() > 0.25) {
+          state.passengers.push({
+            offset: i + (Math.random() * 10 - 5),
+            color: colors[Math.floor(Math.random() * colors.length)],
+            height: 26 + Math.random() * 6
+          });
+        }
       }
     }
-  }
-  generatePassengers();
+    generatePassengers();
 
-  throttleSlider.addEventListener('input', (e) => {
-    state.throttle = Number(e.target.value);
-    if (state.throttle > 0 && state.brake > 0) {
-      state.brake = 0;
-      brakeSlider.value = 0;
+    function updateUIControls() {
+      throttleVal.textContent = state.throttle + '%';
+      brakeVal.textContent = state.brake + '%';
     }
-    updateUIControls();
-  });
 
-  brakeSlider.addEventListener('input', (e) => {
-    state.brake = Number(e.target.value);
-    if (state.brake > 0 && state.throttle > 0) {
+    throttleSlider.addEventListener('input', function(e) {
+      state.throttle = Number(e.target.value);
+      if (state.throttle > 0) { state.brake = 0; brakeSlider.value = 0; }
+      updateUIControls();
+    });
+
+    brakeSlider.addEventListener('input', function(e) {
+      state.brake = Number(e.target.value);
+      if (state.brake > 0) { state.throttle = 0; throttleSlider.value = 0; }
+      updateUIControls();
+    });
+
+    function toggleCamera() {
+      state.camera = state.camera === 'cab' ? 'side' : 'cab';
+      btnCamera.textContent = state.camera === 'cab' ? 'Камера: Из кабины (C)' : 'Камера: Сбоку (C)';
+    }
+    btnCamera.addEventListener('click', toggleCamera);
+
+    btnMode.addEventListener('click', function() {
+      state.testTrack = !state.testTrack;
+      modeLabel.textContent = state.testTrack ? 'Испытательный полигон' : 'Обычный маршрут';
+      btnMode.textContent = state.testTrack ? 'Обычный маршрут' : 'Полигон 700 км/ч';
+      showMessage(state.testTrack ? 'Полигон: ограничений нет! Разгоняйтесь до 700 км/ч!' : 'Обычный маршрут: следите за знаками и станциями.');
+    });
+
+    function playHorn() {
+      showMessage('ТУ-ТУУУ! Подан звуковой сигнал');
+      try {
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc1 = audioCtx.createOscillator();
+        const osc2 = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc1.type = 'sawtooth';
+        osc2.type = 'sawtooth';
+        osc1.frequency.value = 370;
+        osc2.frequency.value = 440;
+        gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.6);
+        osc1.connect(gain);
+        osc2.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc1.start();
+        osc2.start();
+        osc1.stop(audioCtx.currentTime + 0.6);
+        osc2.stop(audioCtx.currentTime + 0.6);
+      } catch (e) {}
+    }
+    document.getElementById('btn-horn').addEventListener('click', playHorn);
+
+    document.getElementById('btn-reset').addEventListener('click', function() {
+      state.speed = 0;
+      state.distance = 0;
       state.throttle = 0;
+      state.brake = 0;
+      state.nextStation = state.stationInterval;
+      state.oncomingTrains = [];
       throttleSlider.value = 0;
-    }
-    updateUIControls();
-  });
+      brakeSlider.value = 0;
+      updateUIControls();
+      showMessage('Поездка сброшена');
+    });
 
-  function updateUIControls() {
-    throttleVal.textContent = state.throttle + '%';
-    brakeVal.textContent = state.brake + '%';
-  }
-
-  function toggleCamera() {
-    state.camera = state.camera === 'cab' ? 'side' : 'cab';
-    btnCamera.textContent = state.camera === 'cab' ? 'Камера: Из кабины (C)' : 'Камера: Сбоку (C)';
-  }
-  btnCamera.addEventListener('click', toggleCamera);
-
-  btnMode.addEventListener('click', () => {
-    state.testTrack = !state.testTrack;
-    modeLabel.textContent = state.testTrack ? 'Испытательный полигон' : 'Обычный маршрут';
-    btnMode.textContent = state.testTrack ? 'Обычный маршрут' : 'Полигон 700 км/ч';
-    showMessage(state.testTrack ? 'Полигон: ограничений скорости нет! Разгоняйтесь до 700 км/ч!' : 'Обычный маршрут: следите за ограничениями и станциями.');
-  });
-
-  function playHorn() {
-    showMessage('ТУ-ТУУУ! Подан звуковой сигнал');
-    try {
-      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc1 = audioCtx.createOscillator();
-      const osc2 = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc1.type = 'sawtooth';
-      osc2.type = 'sawtooth';
-      osc1.frequency.value = 370;
-      osc2.frequency.value = 440;
-      gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.6);
-      osc1.connect(gain);
-      osc2.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc1.start();
-      osc2.start();
-      osc1.stop(audioCtx.currentTime + 0.6);
-      osc2.stop(audioCtx.currentTime + 0.6);
-    } catch (e) {}
-  }
-  document.getElementById('btn-horn').addEventListener('click', playHorn);
-
-  document.getElementById('btn-reset').addEventListener('click', () => {
-    state.speed = 0;
-    state.distance = 0;
-    state.throttle = 0;
-    state.brake = 0;
-    state.nextStation = state.stationInterval;
-    state.oncomingTrains = [];
-    throttleSlider.value = 0;
-    brakeSlider.value = 0;
-    updateUIControls();
-    showMessage('Поездка сброшена');
-  });
-
-  window.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyW' || e.code === 'ArrowUp') {
+    window.addEventListener('keydown', function(e) {
+      if (e.code === 'KeyW' || e.code === 'ArrowUp') {
+        state.throttle = Math.min(100, state.throttle + 10);
+        state.brake = 0;
+        throttleSlider.value = state.throttle;
+        brakeSlider.value = 0;
+        updateUIControls();
+      } else if (e.code === 'KeyS' || e.code === 'ArrowDown') {
