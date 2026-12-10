@@ -25,7 +25,7 @@
       gap: 10px;
       flex-wrap: wrap;
     }
-    .badge-group { display: flex; gap: 12px; align-items: center; }
+    .badge-group { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
     .badge {
       background: #0f172a;
       padding: 6px 12px;
@@ -67,7 +67,6 @@
       inset: 0;
       pointer-events: none;
       box-shadow: inset 0 0 0px rgba(255, 255, 255, 0);
-      backdrop-filter: blur(0px);
       transition: box-shadow 0.1s;
     }
     #message-banner {
@@ -143,7 +142,7 @@
       <div class="badge">Режим: <span id="mode-label">Обычный маршрут</span></div>
       <div class="badge" id="limit-badge">Ограничение: <span id="limit-val">250 км/ч</span></div>
       <div class="badge" id="next-limit-badge">Далее: <span id="next-limit-info">—</span></div>
-      <div class="badge">Станция: <span id="station-dist">4500 м</span></div>
+      <div class="badge">Станция: <span id="station-dist">6000 м</span></div>
     </div>
     <div class="badge-group">
       <button id="btn-camera">Камера: Из кабины (C)</button>
@@ -203,22 +202,19 @@
   const btnCamera = document.getElementById('btn-camera');
   const btnMode = document.getElementById('btn-mode');
 
-  let state = {
-    speed: 0,           // км/ч (до 700)
-    distance: 0,        // пройденные метры
-    throttle: 0,        // 0..100
-    brake: 0,           // 0..100
-    camera: 'cab',      // 'cab' | 'side'
-    testTrack: false,   // испытательный полигон без ограничений
+  const state = {
+    speed: 0,
+    distance: 0,
+    throttle: 0,
+    brake: 0,
+    camera: 'cab',
+    testTrack: false,
     stationInterval: 6000,
     nextStation: 6000,
     oncomingTrains: [],
-    poles: [],
-    passengers: [],
-    hornTimer: 0
+    passengers: []
   };
 
-  // Зоны ограничений скорости для обычного маршрута
   const speedZones = [
     { start: 0, end: 1500, limit: 250 },
     { start: 1500, end: 3200, limit: 450 },
@@ -227,16 +223,12 @@
   ];
 
   function resize() {
-    canvas.width = canvas.parentElement.clientWidth;
-    canvas.height = canvas.parentElement.clientHeight;
+    canvas.width = canvas.parentElement.clientWidth || window.innerWidth;
+    canvas.height = canvas.parentElement.clientHeight || (window.innerHeight - 160);
   }
   window.addEventListener('resize', resize);
   resize();
 
-  // Инициализация столбов и пассажиров
-  for (let i = 0; i < 40; i++) {
-    state.poles.push(i * 60);
-  }
   function generatePassengers() {
     state.passengers = [];
     const colors = ['#ef4444', '#eab308', '#22c55e', '#3b82f6', '#a855f7', '#ec4899'];
@@ -252,7 +244,6 @@
   }
   generatePassengers();
 
-  // Управление ползунками
   throttleSlider.addEventListener('input', (e) => {
     state.throttle = Number(e.target.value);
     if (state.throttle > 0 && state.brake > 0) {
@@ -276,7 +267,6 @@
     brakeVal.textContent = state.brake + '%';
   }
 
-  // Переключение камеры и режима
   function toggleCamera() {
     state.camera = state.camera === 'cab' ? 'side' : 'cab';
     btnCamera.textContent = state.camera === 'cab' ? 'Камера: Из кабины (C)' : 'Камера: Сбоку (C)';
@@ -290,9 +280,7 @@
     showMessage(state.testTrack ? 'Полигон: ограничений скорости нет! Разгоняйтесь до 700 км/ч!' : 'Обычный маршрут: следите за ограничениями и станциями.');
   });
 
-  // Звуковой гудок через Web Audio API
   function playHorn() {
-    state.hornTimer = 0.6;
     showMessage('ТУ-ТУУУ! Подан звуковой сигнал');
     try {
       const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -315,22 +303,23 @@
     } catch (e) {}
   }
   document.getElementById('btn-horn').addEventListener('click', playHorn);
-document.getElementById('btn-reset').addEventListener('click', () => {
-state.speed = 0;
-state.distance = 0;
-state.throttle = 0;
-state.brake = 0;
-state.nextStation = state.stationInterval;
-state.oncomingTrains = [];
-throttleSlider.value = 0;
-brakeSlider.value = 0;
-updateUIControls();
-showMessage('Поездка сброшена');
-});
-// Клавиатура
-window.addEventListener('keydown', (e) => {
-if (e.code === 'KeyW' || e.code === 'ArrowUp') {
-state.throttle = Math.min(100, state.throttle + 10);
+
+  document.getElementById('btn-reset').addEventListener('click', () => {
+    state.speed = 0;
+    state.distance = 0;
+    state.throttle = 0;
+    state.brake = 0;
+    state.nextStation = state.stationInterval;
+    state.oncomingTrains = [];
+    throttleSlider.value = 0;
+    brakeSlider.value = 0;
+    updateUIControls();
+    showMessage('Поездка сброшена');
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyW' || e.code === 'ArrowUp') {
+      state.throttle = Math.min(100, state.throttle + 10);
 state.brake = 0;
 throttleSlider.value = state.throttle;
 brakeSlider.value = 0;
@@ -371,28 +360,23 @@ return { current: speedZones[i], next, distToNext };
 }
 return { current: speedZones[0], next: speedZones[1], distToNext: 1000 };
 }
-// Физика и обновление состояния
 let lastTime = performance.now();
 function update(dt) {
-// Разгон до 700 км/ч и торможение
 const maxSpeed = 700;
-const accel = (state.throttle / 100) * 58; // быстрый разгон для драйва
+const accel = (state.throttle / 100) * 58;
 const decel = (state.brake / 100) * 95;
 const drag = (state.speed / maxSpeed) * 14 + (state.speed > 0 ? 1.5 : 0);
 state.speed += (accel - decel - drag) * dt;
 if (state.speed < 0) state.speed = 0;
 if (state.speed > maxSpeed) state.speed = maxSpeed;
-// Реальная скорость в м/с (чем выше км/ч, тем пропорционально быстрее летит мир)
 const speedMs = state.speed / 3.6;
 state.distance += speedMs * dt;
-// Спавн встречных поездов
 if (Math.random() < dt * 0.25 && state.oncomingTrains.length < 2) {
 state.oncomingTrains.push({
-z: 1800, // расстояние в метрах впереди
-speed: 180 + Math.random() * 120 // км/ч навстречу
+z: 1800,
+speed: 180 + Math.random() * 120
 });
 }
-// Движение встречных поездов
 for (let i = state.oncomingTrains.length - 1; i >= 0; i--) {
 const tr = state.oncomingTrains[i];
 const relSpeedMs = (state.speed + tr.speed) / 3.6;
@@ -401,19 +385,16 @@ if (tr.z < -250) {
 state.oncomingTrains.splice(i, 1);
 }
 }
-// Обновление станции
 const distToStation = state.nextStation - state.distance;
 if (distToStation < -200) {
 state.nextStation += state.stationInterval;
 generatePassengers();
 }
-// Проверка остановки у платформы
 if (!state.testTrack && Math.abs(distToStation) < 90 && state.speed < 3 && state.throttle === 0) {
 stationDistEl.textContent = 'НА СТАНЦИИ';
 } else {
 stationDistEl.textContent = state.testTrack ? 'Нет (Полигон)' : Math.max(0, Math.round(distToStation)) + ' м';
 }
-// Обновление HUD
 speedDisplay.textContent = Math.round(state.speed);
 if (state.testTrack) {
 limitVal.textContent = '700 км/ч';
@@ -429,21 +410,18 @@ document.getElementById('limit-badge').classList.add('warn');
 document.getElementById('limit-badge').classList.remove('warn');
 }
 }
-// Эффект размытия скорости по краям экрана после 300 км/ч
 if (state.speed > 300) {
-const ratio = (state.speed - 300) / 400; // 0..1
+const ratio = (state.speed - 300) / 400;
 const spread = Math.round(ratio * 90);
 blurOverlay.style.boxShadow = inset 0 0 ${spread}px rgba(224, 242, 254, ${ratio * 0.55});
 } else {
 blurOverlay.style.boxShadow = 'none';
 }
 }
-// Отрисовка вида из кабины (перспектива)
 function drawCabView() {
 const w = canvas.width;
 const h = canvas.height;
 const horizonY = h * 0.44;
-// Тряска кабины на высокой скорости
 let shakeX = 0, shakeY = 0;
 if (state.speed > 280) {
 const intensity = ((state.speed - 280) / 420) * 7;
@@ -452,16 +430,13 @@ shakeY = (Math.random() - 0.5) * intensity;
 }
 ctx.save();
 ctx.translate(shakeX, shakeY);
-// Небо
 const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
 skyGrad.addColorStop(0, '#0284c7');
 skyGrad.addColorStop(1, '#bae6fd');
 ctx.fillStyle = skyGrad;
 ctx.fillRect(-20, -20, w + 40, horizonY + 20);
-// Земля / насыпь
 ctx.fillStyle = '#3f6212';
 ctx.fillRect(-20, horizonY, w + 40, h - horizonY + 20);
-// Гравийная подушка путей
 ctx.fillStyle = '#475569';
 ctx.beginPath();
 ctx.moveTo(w * 0.46, horizonY);
@@ -470,7 +445,6 @@ ctx.lineTo(w * 0.95, h);
 ctx.lineTo(w * 0.05, h);
 ctx.closePath();
 ctx.fill();
-// Шпалы (бегут навстречу пропорционально скорости)
 const sleeperSpacing = 12;
 const phase = (state.distance * 4) % sleeperSpacing;
 ctx.fillStyle = '#1e293b';
@@ -484,7 +458,6 @@ const halfW = p * w * 0.36;
 const thickness = Math.max(1, p * 8);
 ctx.fillRect(w * 0.5 - halfW, y, halfW * 2, thickness);
 }
-// Рельсы (наш путь справа, встречный путь слева)
 function drawRail(topX, botX) {
 ctx.strokeStyle = '#cbd5e1';
 ctx.lineWidth = 3;
@@ -493,13 +466,10 @@ ctx.moveTo(topX, horizonY);
 ctx.lineTo(botX, h);
 ctx.stroke();
 }
-// Наш путь
 drawRail(w * 0.505, w * 0.58);
 drawRail(w * 0.525, w * 0.82);
-// Встречный путь
 drawRail(w * 0.475, w * 0.18);
 drawRail(w * 0.495, w * 0.42);
-// Платформа и пассажиры в перспективе (если станция близко)
 const distToStation = state.nextStation - state.distance;
 if (!state.testTrack && distToStation < 1200 && distToStation > -150) {
 const pStart = Math.max(0.01, 1 / (Math.max(10, distToStation - 150) * 0.015));
@@ -514,8 +484,7 @@ ctx.lineTo(w * 0.53 + pStart * w * 0.55, y1);
 ctx.lineTo(w * 0.53 + pStart * w * 0.3, y1);
 ctx.closePath();
 ctx.fill();
-// Люди на платформе
-state.passengers.forEach((pas, idx) => {
+state.passengers.forEach((pas) => {
 const pz = distToStation + pas.offset;
 if (pz > 15 && pz < 1000) {
 const pp = 1 / (pz * 0.015);
@@ -534,7 +503,6 @@ ctx.fill();
 }
 });
 }
-// Встречные поезда
 state.oncomingTrains.forEach(tr => {
 if (tr.z > 5 && tr.z < 1800) {
 const p = 1 / (tr.z * 0.012);
@@ -542,13 +510,10 @@ const y = horizonY + p * (h - horizonY);
 const x = w * 0.485 - p * w * 0.19;
 const trainW = p * w * 0.24;
 const trainH = p * h * 0.32;
-// Корпус встречного «Сапсана»
 ctx.fillStyle = '#f8fafc';
 ctx.fillRect(x - trainW / 2, y - trainH, trainW, trainH);
-// Красная полоса РЖД
 ctx.fillStyle = '#e11d48';
 ctx.fillRect(x - trainW / 2, y - trainH * 0.35, trainW, trainH * 0.14);
-// Лобовое стекло и фары
 ctx.fillStyle = '#0f172a';
 ctx.fillRect(x - trainW * 0.38, y - trainH * 0.82, trainW * 0.76, trainH * 0.3);
 ctx.fillStyle = '#fef08a';
@@ -558,7 +523,6 @@ ctx.arc(x + trainW * 0.3, y - trainH * 0.15, trainW * 0.08, 0, Math.PI * 2);
 ctx.fill();
 }
 });
-// Столбы контактной сети (создают ощущение бешеной скорости)
 const poleSpacing = 120;
 const poleOffset = state.distance % poleSpacing;
 for (let i = 1; i < 16; i++) {
@@ -571,10 +535,8 @@ const xRight = w * 0.53 + p * w * 0.34;
 const poleH = p * h * 0.65;
 ctx.fillStyle = '#64748b';
 ctx.fillRect(xRight, y - poleH, Math.max(2, p * 12), poleH);
-// Консоль над путями
 ctx.fillRect(xRight - p * w * 0.15, y - poleH * 0.9, p * w * 0.15, Math.max(1, p * 5));
 }
-// Полосы скорости по краям при > 350 км/ч
 if (state.speed > 350) {
 const alpha = ((state.speed - 350) / 350) * 0.45;
 ctx.strokeStyle = rgba(255, 255, 255, ${alpha});
@@ -589,16 +551,13 @@ ctx.lineTo(w * 0.5 + Math.cos(angle) * r2, horizonY + Math.sin(angle) * r2);
 ctx.stroke();
 }
 }
-// Рамка лобового стекла кабины машиниста
 ctx.strokeStyle = '#0f172a';
 ctx.lineWidth = 26;
 ctx.strokeRect(0, 0, w, h);
-// Стойка кабины
 ctx.fillStyle = '#0f172a';
 ctx.fillRect(0, h - 24, w, 24);
 ctx.restore();
 }
-// Отрисовка вида сбоку
 function drawSideView() {
 const w = canvas.width;
 const h = canvas.height;
@@ -609,10 +568,8 @@ shakeY = (Math.random() - 0.5) * (((state.speed - 280) / 420) * 5);
 }
 ctx.save();
 ctx.translate(0, shakeY);
-// Небо
 ctx.fillStyle = '#38bdf8';
 ctx.fillRect(0, -10, w, groundY + 10);
-// Далёкие холмы
 ctx.fillStyle = '#0284c7';
 for (let i = 0; i < 6; i++) {
 const hx = ((i * 400 - state.distance * 0.2) % (w + 400));
@@ -621,19 +578,16 @@ ctx.beginPath();
 ctx.arc(drawX, groundY, 220, Math.PI, 0);
 ctx.fill();
 }
-// Земля и пути
 ctx.fillStyle = '#365314';
 ctx.fillRect(0, groundY, w, h - groundY + 10);
 ctx.fillStyle = '#475569';
 ctx.fillRect(0, groundY - 6, w, 14);
-// Шпалы сбоку (мелькают пропорционально скорости)
 const sleeperStep = 24;
 const offset = (state.distance * 18) % sleeperStep;
 ctx.fillStyle = '#1e293b';
 for (let x = -offset; x < w; x += sleeperStep) {
 ctx.fillRect(x, groundY + 2, 10, 6);
 }
-// Платформа с пассажирами сбоку
 const distToStation = state.nextStation - state.distance;
 if (!state.testTrack && Math.abs(distToStation) < 600) {
 const platX = w * 0.45 + distToStation * 18;
@@ -649,16 +603,13 @@ ctx.arc(px, groundY - 22 - pas.height - 5, 4, 0, Math.PI * 2);
 ctx.fill();
 });
 }
-// Встречные поезда (пролетают мимо на огромной относительной скорости)
 state.oncomingTrains.forEach(tr => {
 const tx = w * 0.45 + tr.z * 18;
 if (tx > -500 && tx < w + 500) {
 drawSapsanBody(tx, groundY - 46, 360, 38, true);
 }
 });
-// Наш поезд «Сапсан»
 drawSapsanBody(w * 0.15, groundY - 44, 420, 42, false);
-// Столбы контактной сети (летят спереди назад)
 const poleStep = 360;
 const poleOff = (state.distance * 18) % poleStep;
 ctx.fillStyle = '#334155';
@@ -666,7 +617,6 @@ for (let x = w - poleOff; x > -50; x -= poleStep) {
 ctx.fillRect(x, groundY - 170, 8, 170);
 ctx.fillRect(x - 20, groundY - 165, 48, 5);
 }
-// Полосы скорости на фоне при > 350 км/ч
 if (state.speed > 350) {
 const alpha = ((state.speed - 350) / 350) * 0.5;
 ctx.fillStyle = rgba(255, 255, 255, ${alpha});
@@ -680,7 +630,6 @@ ctx.restore();
 }
 function drawSapsanBody(x, y, len, height, isOpposite) {
 ctx.save();
-// Основной белый корпус
 ctx.fillStyle = isOpposite ? '#e2e8f0' : '#ffffff';
 ctx.beginPath();
 if (!isOpposite) {
@@ -698,10 +647,8 @@ ctx.quadraticCurveTo(x + 15, y, x, y + height);
 }
 ctx.closePath();
 ctx.fill();
-// Фирменная красная полоса
 ctx.fillStyle = '#e11d48';
 ctx.fillRect(x + 12, y + height * 0.62, len - 24, 6);
-// Окна пассажирского салона
 ctx.fillStyle = '#0f172a';
 for (let wx = x + 45; wx < x + len - 65; wx += 26) {
 ctx.fillRect(wx, y + 10, 18, 11);
